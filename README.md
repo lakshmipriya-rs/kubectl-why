@@ -307,14 +307,14 @@ rules:
 | Container terminated with `OOMKilled` reason | `OOMKilled` |
 | Exit code 137 (SIGKILL) without `OOMKilled` — probe kill, grace period, eviction | `SIGKILL` |
 | `FailedScheduling` events while Pending | `FailedScheduling` |
-| Container in `CrashLoopBackOff`: exit code explained (127 command not found, 0 exited but shouldn't, …) plus the last lines of the previous run's logs | `CrashLoopBackOff` |
+| Container in `CrashLoopBackOff`: exit code explained (127 command not found, 0 exited but shouldn't, …) plus the last lines of the crashed run's logs. A "Permission denied" crash is explained too: on OpenShift, an image built for root under the random user ID of its SCC | `CrashLoopBackOff` |
 | Failing liveness/readiness/startup probes: probe config shown next to the failure; wrong port, 404 path, timeouts and auth errors explained | `ProbeFailure` |
 | Missing ConfigMap / Secret (or a key in one), from the kubelet's errors: points at the env, envFrom or volume that references it. Never reads ConfigMaps or Secrets itself. | `MissingConfigMap` / `MissingSecret` |
 | PVC missing, Pending or Lost: reason taken from the PVC's own events (unknown StorageClass, no default class, provisioner failure). Ignores claims that are only waiting for the pod to be scheduled. | `UnboundPVC` |
 | `kubectl why svc/<name>`: selector matches no pods; the closest pod and the differing label are named | `SelectorMismatch` |
 | `kubectl why svc/<name>`: selected pods exist but none is Ready (then the pod is diagnosed too) | `NoReadyEndpoints` |
 | `kubectl why svc/<name>`: `targetPort` is not a port the pods declare | `ServicePortMismatch` |
-| `kubectl why deploy/<name>`: pods can't be created (ResourceQuota, Pod Security, OpenShift SCC, LimitRange, webhook, missing ServiceAccount), from the ReplicaSet's `FailedCreate` events | `ReplicaFailure` |
+| `kubectl why deploy/<name>`: pods can't be created (ResourceQuota, Pod Security, OpenShift SCC, LimitRange, webhook, missing ServiceAccount), from the ReplicaSet's `FailedCreate` events. For OpenShift SCC rejections, each rejected setting (runAsUser, privileged, host access, capabilities, …) is listed with its fix | `ReplicaFailure` |
 | `kubectl why deploy/<name>`: rollout exceeded its progress deadline; new vs old ReplicaSet pods shown, rollback command suggested | `RolloutStuck` |
 | `FailedScheduling` with insufficient CPU/memory now also shows the pod's requests | `FailedScheduling` |
 

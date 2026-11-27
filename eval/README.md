@@ -46,7 +46,13 @@ kind load image-archive busybox.tar --name why-eval
 
 (`kind load docker-image` can fail on multi-architecture images with `content digest … not found`; saving a single platform avoids that. A `mismatched image rootfs` warning from `kind load image-archive` is harmless.)
 
-All scenarios use only the official `busybox:1.36` image, apart from scenario 01, whose image tag is meant not to exist.
+The scenarios use the official `busybox:1.36` image, plus `nginx:1.27` for scenario 12 (scenario 01's image tag is meant not to exist). Load both the same way:
+
+```bash
+docker pull --platform linux/amd64 nginx:1.27
+docker save --platform linux/amd64 nginx:1.27 -o nginx.tar
+kind load image-archive nginx.tar --name why-eval
+```
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -71,6 +77,7 @@ All scenarios use only the official `busybox:1.36` image, apart from scenario 01
 | 09 | unbound-pvc | `UnboundPVC` |
 | 10 | service-selector (as `svc/web`) | `SelectorMismatch` |
 | 11 | quota-failedcreate (as `deploy/api`) | `ReplicaFailure` |
+| 12 | nonroot-permission (as `deploy/web-nonroot`) | `CrashLoopBackOff` (permission error explained) |
 
 ## Adding a scenario
 

@@ -3,6 +3,13 @@
 All notable changes to kubectl-why are documented here.
 Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, minor releases may contain breaking changes.
 
+## [Unreleased]
+
+### Added
+- OpenShift SCC rejections are explained setting by setting: `kubectl why deploy/<name>` lists each setting the usable SCCs rejected (runAsUser outside the namespace's range, privileged, host network/ports/paths, added capabilities, fsGroup, …) as its own evidence item, with a fix for each.
+- CrashLoopBackOff explains "Permission denied" / read-only file system crashes: on OpenShift, an image built for root running under its SCC's random user ID (with the standard `chgrp -R 0 && chmod -R g=u` fix); elsewhere, the non-root user from the securityContext or `readOnlyRootFilesystem`.
+- Eval scenario 12: nginx run as an arbitrary non-root UID, as OpenShift does.
+
 ## [0.4.0] - 2026-11-27
 
 Use kubectl-why from Claude Desktop, Claude Code and other AI assistants through MCP.

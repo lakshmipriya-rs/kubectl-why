@@ -79,6 +79,11 @@ func CheckCrashLoopBackOff(facts *collect.PodFacts) *Finding {
 			// Explain the first crashing container; others are in the evidence.
 			if detail == "" {
 				detail = crashDetail(last, len(logLines) > 0)
+				if hasPermissionError(logLines) {
+					hint, ev := permissionHint(facts.Pod, init, cs.Name, logLines, src)
+					detail += " " + hint
+					evidence = append(evidence, ev...)
+				}
 			}
 		}
 	}
@@ -164,4 +169,60 @@ func willRestart(pod *corev1.Pod, init bool, t *corev1.ContainerStateTerminated)
 	default: // Always (also the default when unset)
 		return !init || t.ExitCode != 0
 	}
+}
+
+// permissionHint explains a crash whose logs show a filesystem permission
+// error: typically an image built to run as root, started as a non-root
+// (on OpenShift: random) user ID, or a read-only root filesystem.
+func permissionHint(pod *corev1.Pod, init bool, container string, logLines []string, src string) (string, []Evidence) {
+	var ev []Evidence
+	scc := pod.Annotations[sccAnnotation]
+	if scc != "" {
+		ev = append(ev, Evidence{Source: src, Field: "metadata.annotations[" + sccAnnotation + "]", Value: scc})
+	}
+	c := findContainer(pod, init, container)
+	uid, readOnlyRoot := effectiveUser(pod, c)
+	if uid != nil {
+		ev = append(ev, Evidence{Source: src, Field: specField(init, container) + ".securityContext.runAsUser (effective)", Value: fmt.Sprint(*uid)})
+	}
+
+	readOnlyErr := false
+	for _, l := range logLines {
+		readOnlyErr = readOnlyErr || strings.Contains(strings.ToLower(l), "read-only file system")
+	}
+	switch {
+	case readOnlyErr && readOnlyRoot:
+		return "The logs show a write to a read-only file system: the container has readOnlyRootFilesystem: true. " +
+			"Mount an emptyDir volume at each path the application writes (e.g. /tmp, cache directories).", ev
+	case scc != "":
+		return fmt.Sprintf("The logs show a permission error. On OpenShift this pod runs under SCC %q, which starts containers "+
+			"with a random non-root user ID (and group 0), so an image built to run as root can't write where it expects to. "+
+			"Make the image work as any user: give the directories it writes to group 0 and make them group-writable "+
+			"(chgrp -R 0 <dir> && chmod -R g=u <dir> in the Dockerfile), or use an image built for non-root "+
+			"(e.g. nginxinc/nginx-unprivileged instead of nginx).", scc), ev
+	case uid != nil && *uid != 0:
+		return fmt.Sprintf("The logs show a permission error. The container runs as non-root user %d, and the image "+
+			"probably expects root or another user. Make the paths it writes owned or writable by that user (or by group 0), "+
+			"or use an image built for non-root.", *uid), ev
+	default:
+		return "The logs show a permission error: check file ownership and permissions in the image, and the container's " +
+			"securityContext (runAsUser, readOnlyRootFilesystem).", ev
+	}
+}
+
+// effectiveUser returns the user ID the container runs as when set in the
+// container's or pod's securityContext, and whether its root filesystem is read-only.
+func effectiveUser(pod *corev1.Pod, c *corev1.Container) (*int64, bool) {
+	var uid *int64
+	readOnly := false
+	if psc := pod.Spec.SecurityContext; psc != nil && psc.RunAsUser != nil {
+		uid = psc.RunAsUser
+	}
+	if c != nil && c.SecurityContext != nil {
+		if c.SecurityContext.RunAsUser != nil {
+			uid = c.SecurityContext.RunAsUser
+		}
+		readOnly = c.SecurityContext.ReadOnlyRootFilesystem != nil && *c.SecurityContext.ReadOnlyRootFilesystem
+	}
+	return uid, readOnly
 }

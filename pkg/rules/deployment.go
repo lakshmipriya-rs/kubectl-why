@@ -81,8 +81,22 @@ func CheckReplicaFailure(df *collect.DeploymentFacts) *Finding {
 		Value: fmt.Sprintf("%d desired, %d created, %d ready", desired, d.Status.Replicas, d.Status.ReadyReplicas),
 	})
 
+	last := messages[len(messages)-1]
+	reason := failedCreateReason(last, d.Namespace)
+	// OpenShift SCC: say exactly which settings were rejected, one evidence item each.
+	if rej, ok := parseSCCRejection(last); ok {
+		reason = sccDetail(rej)
+		for _, v := range rej.Violations {
+			evidence = append(evidence, Evidence{
+				Source: src,
+				Field:  "scc rejected " + v.Field,
+				Value:  fmt.Sprintf("%s (%s)", v.Value, v.Reason),
+			})
+		}
+	}
+
 	detail := fmt.Sprintf("Deployment %q can't create all of its pods (%d of %d exist). %s",
-		d.Name, d.Status.Replicas, desired, failedCreateReason(messages[len(messages)-1], d.Namespace))
+		d.Name, d.Status.Replicas, desired, reason)
 	return &Finding{Category: CategoryReplicaFailure, Detail: detail, Evidence: evidence, Severity: "critical"}
 }
 

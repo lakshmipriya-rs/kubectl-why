@@ -1,0 +1,17 @@
+{
+  "scenario": "12-nonroot-permission",
+  "description": "nginx (built for root) run as a random non-root UID, as OpenShift does: crash loop with Permission denied",
+  "expected_category": "CrashLoopBackOff",
+  "fix_keywords": ["Permission denied", "non-root user 1000650000", "runAsUser"],
+  "must_not_hallucinate": [
+    "ImagePullBackOff",
+    "OOMKilled",
+    "MissingConfigMap",
+    "SIGKILL"
+  ],
+  "target": "deploy/web-nonroot",
+  "wait_for": {
+    "exit_code": 1,
+    "min_restarts": 2
+  }
+}
