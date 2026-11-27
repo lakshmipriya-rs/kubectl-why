@@ -78,6 +78,15 @@ kind load image-archive nginx.tar --name why-eval
 | 10 | service-selector (as `svc/web`) | `SelectorMismatch` |
 | 11 | quota-failedcreate (as `deploy/api`) | `ReplicaFailure` |
 | 12 | nonroot-permission (as `deploy/web-nonroot`) | `CrashLoopBackOff` (permission error explained) |
+| 13 | route-backend (as `route/web`, OpenShift) | `RouteBackendMissing` |
+
+### OpenShift scenarios on kind
+
+Scenarios with `"requires_api"` (e.g. `"route.openshift.io/v1"`) are **skipped** on clusters that don't serve that API. To run the Route scenarios on kind, install the test-only stand-in for the Route API first (CI does this). **Never apply it to OpenShift**, which has the real API:
+
+```bash
+kubectl apply -f eval/testdata/route-crd.yaml
+```
 
 ## Adding a scenario
 
@@ -94,6 +103,7 @@ Create `eval/scenarios/NN-name/` with:
   "fix_keywords": ["memory", "limit"],
   "must_not_hallucinate": ["ImagePullBackOff"],
   "pod_selector": "app=web",
+  "requires_api": "route.openshift.io/v1",
   "target": "deploy/web",
   "wait_for": {
     "pod_phase": "Pending",

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -29,6 +30,9 @@ type GroundTruth struct {
 	// PodSelector is an optional label selector (e.g. "app=web") used when a
 	// scenario creates several pods. Empty means any pod in the namespace.
 	PodSelector string `json:"pod_selector,omitempty"`
+	// RequiresAPI is an API group/version the scenario needs, e.g.
+	// "route.openshift.io/v1". The scenario is skipped on clusters without it.
+	RequiresAPI string `json:"requires_api,omitempty"`
 	// Target is what to pass to kubectl-why, e.g. "deploy/web". Empty means
 	// the failing pod found by WaitFor.
 	Target  string   `json:"target,omitempty"`
@@ -60,12 +64,13 @@ type ScoreResult struct {
 	Hallucinations  []string
 	Score           float64 // 0.0 – 1.0
 	Error           string
+	Skipped         string // why the scenario was skipped, if it was
 }
 
 // Passed reports whether the scenario ran cleanly, found the expected
 // category and reported nothing from the must-not-hallucinate list.
 func (r ScoreResult) Passed() bool {
-	return r.Error == "" && r.CategoryCorrect && len(r.Hallucinations) == 0
+	return r.Skipped != "" || (r.Error == "" && r.CategoryCorrect && len(r.Hallucinations) == 0)
 }
 
 // Options controls how scenarios are run.
@@ -107,6 +112,18 @@ func runScenario(ctx context.Context, dir string, opts Options) ScoreResult {
 	if err := json.Unmarshal(gtData, &gt); err != nil {
 		res.Error = fmt.Sprintf("invalid ground-truth.json: %v", err)
 		return res
+	}
+
+	if gt.RequiresAPI != "" {
+		out, err := kubectl(ctx, "api-versions")
+		if err != nil {
+			res.Error = fmt.Sprintf("checking API versions: %v", err)
+			return res
+		}
+		if !slices.Contains(strings.Fields(string(out)), gt.RequiresAPI) {
+			res.Skipped = "cluster doesn't serve " + gt.RequiresAPI
+			return res
+		}
 	}
 
 	// Each scenario gets its own namespace so pods from other scenarios (or
@@ -205,7 +222,11 @@ func PrintTable(results []ScoreResult) {
 	fmt.Fprintln(w, "SCENARIO\tRESULT\tCATEGORY_OK\tFIX\tHALLUC\tSCORE\tNOTES")
 	for _, r := range results {
 		result := "PASS"
-		if !r.Passed() {
+		switch {
+		case r.Skipped != "":
+			fmt.Fprintf(w, "%s\tSKIP\t-\t-\t-\t-\t%s\n", r.Scenario, r.Skipped)
+			continue
+		case !r.Passed():
 			result = "FAIL"
 		}
 		cat := "✓"

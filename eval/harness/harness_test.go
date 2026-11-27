@@ -166,6 +166,12 @@ func TestScenarioFiles(t *testing.T) {
 	}
 }
 
+func TestPassed_Skipped(t *testing.T) {
+	if !(ScoreResult{Skipped: "cluster doesn't serve route.openshift.io/v1"}).Passed() {
+		t.Error("a skipped scenario must not fail the suite")
+	}
+}
+
 func containsLine(s, prefix string) bool {
 	for _, line := range strings.Split(s, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), prefix) {

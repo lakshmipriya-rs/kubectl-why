@@ -8,7 +8,9 @@ Versions follow [Semantic Versioning](https://semver.org/); while the version is
 ### Added
 - OpenShift SCC rejections are explained setting by setting: `kubectl why deploy/<name>` lists each setting the usable SCCs rejected (runAsUser outside the namespace's range, privileged, host network/ports/paths, added capabilities, fsGroup, …) as its own evidence item, with a fix for each.
 - CrashLoopBackOff explains "Permission denied" / read-only file system crashes: on OpenShift, an image built for root running under its SCC's random user ID (with the standard `chgrp -R 0 && chmod -R g=u` fix); elsewhere, the non-root user from the securityContext or `readOnlyRootFilesystem`.
+- OpenShift Routes: `kubectl why route/<name>` (also in the MCP `diagnose` tool) checks router admission (host already claimed, TLS validation, invalid host, no router), that the backend Service exists, and that `spec.port.targetPort` matches a Service port (named ports resolved through the pods), then diagnoses the Service and its unhealthiest pod. Routes are read with the dynamic client, so no OpenShift client library is needed; on other clusters `route/` says Routes are OpenShift-only.
 - Eval scenario 12: nginx run as an arbitrary non-root UID, as OpenShift does.
+- Eval scenario 13: a Route whose backend Service doesn't exist. On kind it runs with a test-only Route CRD (`eval/testdata/route-crd.yaml`, installed in CI); the harness skips scenarios whose API (`requires_api`) the cluster doesn't serve.
 
 ## [0.4.0] - 2026-11-27
 

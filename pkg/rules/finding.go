@@ -20,6 +20,9 @@ const (
 	CategoryServicePortMismatch = "ServicePortMismatch"
 	CategoryReplicaFailure      = "ReplicaFailure"
 	CategoryRolloutStuck        = "RolloutStuck"
+	CategoryRouteNotAdmitted    = "RouteNotAdmitted"
+	CategoryRouteBackendMissing = "RouteBackendMissing"
+	CategoryRoutePortMismatch   = "RoutePortMismatch"
 )
 
 // Finding is a structured diagnostic result from the rule engine.

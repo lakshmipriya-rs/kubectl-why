@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 
+	"github.com/lakshmipriya-rs/kubectl-why/pkg/collect"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/diagnose"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/rules"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/target"
@@ -40,7 +41,7 @@ func crashingPod(name string) *corev1.Pod {
 
 func run(t *testing.T, arg string, objs ...runtime.Object) *diagnose.Result {
 	t.Helper()
-	res, err := diagnose.Run(context.Background(), fake.NewSimpleClientset(objs...), "shop", arg)
+	res, err := diagnose.Run(context.Background(), collect.Clients{Kube: fake.NewSimpleClientset(objs...)}, "shop", arg)
 	if err != nil {
 		t.Fatalf("Run(%q): %v", arg, err)
 	}
@@ -111,10 +112,10 @@ func TestRun_DeploymentMergesFindingsAndNumbersEvidence(t *testing.T) {
 }
 
 func TestRun_Errors(t *testing.T) {
-	if _, err := diagnose.Run(context.Background(), fake.NewSimpleClientset(), "shop", "ghost"); err == nil {
+	if _, err := diagnose.Run(context.Background(), collect.Clients{Kube: fake.NewSimpleClientset()}, "shop", "ghost"); err == nil {
 		t.Error("expected error for missing pod")
 	}
-	if _, err := diagnose.Run(context.Background(), fake.NewSimpleClientset(), "shop", "ingress/x"); err == nil {
+	if _, err := diagnose.Run(context.Background(), collect.Clients{Kube: fake.NewSimpleClientset()}, "shop", "ingress/x"); err == nil {
 		t.Error("expected error for unsupported kind")
 	}
 }

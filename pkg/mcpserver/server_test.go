@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 
+	"github.com/lakshmipriya-rs/kubectl-why/pkg/collect"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/mcpserver"
 )
 
@@ -22,7 +23,7 @@ import (
 func connect(t *testing.T, opts mcpserver.Options, objs ...runtime.Object) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
-	opts.Client = fake.NewSimpleClientset(objs...)
+	opts.Clients = collect.Clients{Kube: fake.NewSimpleClientset(objs...)}
 	if opts.DefaultNamespace == "" {
 		opts.DefaultNamespace = "shop"
 	}
