@@ -64,6 +64,8 @@ func Run(ctx context.Context, clients collect.Clients, namespace, arg string) (*
 		if err != nil {
 			return nil, fmt.Errorf("collecting pod facts: %w", err)
 		}
+		// OpenShift: the ImageStreams behind failing image pulls.
+		facts.ImageRefs = collect.CollectImageStreamRefs(ctx, clients, facts.Pod)
 		tgt.PodUnhealthy = target.IsUnhealthy(*facts.Pod)
 		res.Facts = facts
 		res.Findings = append(res.Findings, rules.RunAll(facts)...)

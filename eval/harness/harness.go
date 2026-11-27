@@ -73,6 +73,9 @@ func (r ScoreResult) Passed() bool {
 	return r.Skipped != "" || (r.Error == "" && r.CategoryCorrect && len(r.Hallucinations) == 0)
 }
 
+// NamespacePlaceholder in a manifest is replaced by the scenario's namespace.
+const NamespacePlaceholder = "__NAMESPACE__"
+
 // Options controls how scenarios are run.
 type Options struct {
 	ScenariosDir string
@@ -137,7 +140,15 @@ func runScenario(ctx context.Context, dir string, opts Options) ScoreResult {
 		_, _ = kubectl(context.Background(), "delete", "namespace", ns, "--ignore-not-found", "--wait=false")
 	}()
 
-	if out, err := kubectl(ctx, "apply", "-n", ns, "-f", filepath.Join(dir, "manifest.yaml")); err != nil {
+	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.yaml"))
+	if err != nil {
+		res.Error = fmt.Sprintf("reading manifest: %v", err)
+		return res
+	}
+	// Manifests may refer to their own namespace, e.g. in an internal registry
+	// image path, as __NAMESPACE__.
+	manifest = bytes.ReplaceAll(manifest, []byte(NamespacePlaceholder), []byte(ns))
+	if out, err := runCmd(ctx, manifest, "kubectl", "apply", "-n", ns, "-f", "-"); err != nil {
 		res.Error = fmt.Sprintf("kubectl apply failed: %v: %s", err, out)
 		return res
 	}

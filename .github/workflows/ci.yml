@@ -79,8 +79,10 @@ jobs:
         uses: helm/kind-action@v1
         with:
           cluster_name: why-eval
-      - name: Install test-only Route CRD (stands in for OpenShift's Route API)
-        run: kubectl apply -f eval/testdata/route-crd.yaml && kubectl wait --for=condition=Established crd/routes.route.openshift.io --timeout=60s
+      - name: Install test-only OpenShift API stand-ins (Route, ImageStream CRDs)
+        run: |
+          kubectl apply -f eval/testdata/
+          kubectl wait --for=condition=Established crd/routes.route.openshift.io crd/imagestreams.image.openshift.io --timeout=60s
       - name: Build kubectl-why
         run: go build -o kubectl-why .
       - name: Run eval scenarios

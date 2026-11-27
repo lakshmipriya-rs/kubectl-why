@@ -284,9 +284,12 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get]
-  # OpenShift only: kubectl why route/<name>
+  # OpenShift only: kubectl why route/<name>, and ImageStreams behind failing pulls
   - apiGroups: [route.openshift.io]
     resources: [routes]
+    verbs: [get]
+  - apiGroups: [image.openshift.io]
+    resources: [imagestreams]
     verbs: [get]
 ---
 # Optional, cluster-scoped: lets kubectl-why read the conditions of the node a
@@ -311,7 +314,8 @@ rules:
 
 | Rule | Category |
 |------|----------|
-| Container waiting with `ImagePullBackOff` or `ErrImagePull` | `ImagePullBackOff` |
+| Container waiting with `ImagePullBackOff` or `ErrImagePull`, with the reason from the pull error: tag not found, needs credentials, untrusted TLS certificate (e.g. a TLS-intercepting proxy), registry unreachable, rate limit, wrong CPU architecture | `ImagePullBackOff` |
+| OpenShift: failing pull of an ImageStream image: stream or tag doesn't exist (with the existing tags), the tag's import failed, the stream is in another project (image-puller role), or a short image name wasn't resolved because local lookup is off | `ImageStreamProblem` |
 | Container terminated with `OOMKilled` reason | `OOMKilled` |
 | Exit code 137 (SIGKILL) without `OOMKilled` — probe kill, grace period, eviction | `SIGKILL` |
 | `FailedScheduling` events while Pending | `FailedScheduling` |
@@ -354,7 +358,7 @@ See [`eval/README.md`](eval/README.md) for how to run the broken-manifest evalua
 - `--suggest-patch`: generate a corrective patch, validate with `kubectl apply --dry-run=server`
 - "what changed": diff between last healthy and current revision
 - ~~MCP server mode~~ — done in v0.4: `kubectl-why mcp`
-- OpenShift diagnostics: ~~SCC denials~~, ~~Routes~~ (v0.5), ImageStreams
+- ~~OpenShift diagnostics: SCC denials, Routes, ImageStreams~~ (v0.5)
 - Causal chains across objects (node pressure → eviction → pending pod)
 - GitHub Action for diagnosing CI failures
 

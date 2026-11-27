@@ -37,6 +37,10 @@ type PodFacts struct {
 	// keyed by claim name (e.g. ProvisioningFailed).
 	PVCEvents map[string][]corev1.Event
 
+	// ImageRefs are the ImageStreams (OpenShift) behind containers whose
+	// image pull is failing. Empty on other clusters or when pulls succeed.
+	ImageRefs []ImageRef
+
 	// Conditions of the node the pod is assigned to (empty if unscheduled).
 	NodeConditions []corev1.NodeCondition
 }

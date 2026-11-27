@@ -23,6 +23,7 @@ const (
 	CategoryRouteNotAdmitted    = "RouteNotAdmitted"
 	CategoryRouteBackendMissing = "RouteBackendMissing"
 	CategoryRoutePortMismatch   = "RoutePortMismatch"
+	CategoryImageStream         = "ImageStreamProblem"
 )
 
 // Finding is a structured diagnostic result from the rule engine.

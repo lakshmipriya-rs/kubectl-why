@@ -79,14 +79,18 @@ kind load image-archive nginx.tar --name why-eval
 | 11 | quota-failedcreate (as `deploy/api`) | `ReplicaFailure` |
 | 12 | nonroot-permission (as `deploy/web-nonroot`) | `CrashLoopBackOff` (permission error explained) |
 | 13 | route-backend (as `route/web`, OpenShift) | `RouteBackendMissing` |
+| 14 | imagestream-tag (as `deploy/myapp`, OpenShift) | `ImageStreamProblem` (missing tag) |
+| 15 | imagestream-lookup (OpenShift) | `ImageStreamProblem` (local lookup off) |
 
 ### OpenShift scenarios on kind
 
-Scenarios with `"requires_api"` (e.g. `"route.openshift.io/v1"`) are **skipped** on clusters that don't serve that API. To run the Route scenarios on kind, install the test-only stand-in for the Route API first (CI does this). **Never apply it to OpenShift**, which has the real API:
+Scenarios with `"requires_api"` (e.g. `"route.openshift.io/v1"`) are **skipped** on clusters that don't serve that API. To run the OpenShift scenarios on kind, install the test-only stand-ins for the Route and ImageStream APIs first (CI does this). **Never apply them to OpenShift**, which has the real APIs:
 
 ```bash
-kubectl apply -f eval/testdata/route-crd.yaml
+kubectl apply -f eval/testdata/
 ```
+
+A manifest can refer to its own namespace as `__NAMESPACE__` (e.g. in an internal registry image path); the harness replaces it before applying.
 
 ## Adding a scenario
 
