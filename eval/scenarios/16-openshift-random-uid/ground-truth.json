@@ -1,0 +1,17 @@
+{
+  "scenario": "16-openshift-random-uid",
+  "description": "OpenShift: nginx (built for root) under the SCC's random UID crashes with Permission denied",
+  "expected_category": "CrashLoopBackOff",
+  "fix_keywords": ["Permission denied", "openshift.io/scc", "random non-root user ID", "chgrp -R 0"],
+  "must_not_hallucinate": [
+    "ReplicaFailure",
+    "ImagePullBackOff",
+    "OOMKilled"
+  ],
+  "requires_api": "security.openshift.io/v1",
+  "target": "deploy/web-random-uid",
+  "wait_for": {
+    "exit_code": 1,
+    "min_restarts": 2
+  }
+}

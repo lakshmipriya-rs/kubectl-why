@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 )
 
@@ -29,7 +30,17 @@ func main() {
 	flag.BoolVar(&opts.UseLLM, "llm", false, "Run kubectl-why with --explain (needs its LLM provider, e.g. a local Ollama)")
 	flag.DurationVar(&opts.Timeout, "timeout", 3*time.Minute, "How long to wait for each scenario's failure state")
 	flag.StringVar(&opts.Filter, "run", "", "Only run scenarios whose directory name contains this string")
+	flag.StringVar(&opts.Namespace, "namespace", "", "Run all scenarios in this existing namespace (e.g. an OpenShift Developer Sandbox project) instead of creating one per scenario")
 	flag.Parse()
+
+	if ns := opts.Namespace; ns != "" {
+		if ns == "default" || strings.HasPrefix(ns, "kube-") || strings.HasPrefix(ns, "openshift") {
+			fmt.Fprintf(os.Stderr, "refusing to run scenarios in system namespace %q\n", ns)
+			os.Exit(2)
+		}
+		fmt.Fprintf(os.Stderr, "Running in existing namespace %q: each scenario's objects (labeled %s) are created, "+
+			"then deleted before the next scenario. Other objects there are not touched.\n", ns, ScenarioLabel)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

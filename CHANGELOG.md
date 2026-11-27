@@ -12,6 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org/); while the version is
 - ImagePullBackOff now says why the pull failed: tag or image not found, private repository / needs credentials, untrusted TLS certificate (self-signed CA or a TLS-intercepting proxy), registry unreachable (DNS/network), rate limit, or wrong CPU architecture.
 - OpenShift ImageStreams: for failing pulls, a new `ImageStreamProblem` finding reports a missing ImageStream or tag (listing the existing tags), a failed tag import (with its error), a stream in another project (with the `system:image-puller` command), or a short image name (e.g. `myapp:latest`) not resolved because the local ImageStream's lookup policy is off (`oc set image-lookup`). ImageStreams are only read when a pull is failing.
 - Eval scenario 12: nginx run as an arbitrary non-root UID, as OpenShift does.
+- Eval harness for the OpenShift Developer Sandbox: `--namespace` runs every scenario in an existing project (scenario objects are labeled, and deleted before the next scenario; other objects are untouched; system namespaces are refused). New ground-truth fields `skip_if_api`, `needs_own_namespace` and `wait_for.object_event` (for failures where no pod is ever created).
+- Eval scenarios 16 and 17 (OpenShift only): nginx under the SCC's random UID ("Permission denied"), and pods rejected by the SCC for `runAsUser: 0` and `privileged`.
+- README: an OpenShift section.
 - Eval scenarios 14 and 15: an ImageStream tag that doesn't exist, and a short image name with local lookup off. The harness replaces `__NAMESPACE__` in manifests with the scenario's namespace.
 - Eval scenario 13: a Route whose backend Service doesn't exist. On kind it runs with a test-only Route CRD (`eval/testdata/route-crd.yaml`, installed in CI); the harness skips scenarios whose API (`requires_api`) the cluster doesn't serve.
 

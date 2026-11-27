@@ -1,0 +1,32 @@
+---
+# Scenario 16 (OpenShift only): image built for root, run under the SCC's random UID
+# No securityContext here: OpenShift's restricted-v2 SCC assigns a random
+# user ID from the project's range (and group 0) by itself. The official nginx
+# image expects root and crashes with "Permission denied".
+# kubectl-why should report CrashLoopBackOff and give the OpenShift-specific
+# explanation (names the SCC from the openshift.io/scc annotation).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-random-uid
+  labels:
+    app: web-random-uid
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web-random-uid
+  template:
+    metadata:
+      labels:
+        app: web-random-uid
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/library/nginx:1.27
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              memory: "128Mi"

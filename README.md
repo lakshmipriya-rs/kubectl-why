@@ -176,6 +176,23 @@ A pod literally named `mcp` must be written as `kubectl why pod/mcp`.
 
 ---
 
+## OpenShift
+
+kubectl-why works on OpenShift with your `oc` login: `oc login` writes the kubeconfig kubectl-why reads, and `oc project` sets the namespace it uses by default. On top of everything above, it understands OpenShift's own failure modes:
+
+| Problem | Command | What you get |
+|---------|---------|--------------|
+| Pods rejected by **Security Context Constraints** | `kubectl why deploy/<name>` | Each rejected setting (e.g. `runAsUser 0`, `privileged`, host access, capabilities) with its fix, from the usable SCCs only |
+| Image built for root crashes with **"Permission denied"** under the SCC's random user ID | `kubectl why deploy/<name>` | The SCC the pod runs under, and the fix: `chgrp -R 0 <dir> && chmod -R g=u <dir>` in the image, or a non-root image |
+| **Route** serves "Application is not available" | `kubectl why route/<name>` | Router admission (host already claimed, TLS, invalid host), missing backend Service, wrong target port; then the Service and its pods |
+| Pull from an **ImageStream** fails | `kubectl why deploy/<name>` | Stream or tag missing (with existing tags), failed import, cross-project pull (`system:image-puller` command), short name with local lookup off (`oc set image-lookup`) |
+
+Project roles such as `edit` or `admin` (which Developer Sandbox users have) cover everything kubectl-why reads in a project. Node conditions need cluster-level access and are skipped without it.
+
+To try it for free, use the [Red Hat Developer Sandbox](https://developers.redhat.com/developer-sandbox); see [`eval/README.md`](eval/README.md#running-on-openshift-developer-sandbox) to run the whole eval suite there.
+
+---
+
 ## Architecture
 
 ```
