@@ -3,7 +3,19 @@
 All notable changes to kubectl-why are documented here.
 Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, minor releases may contain breaking changes.
 
-## [0.5.0] - 2025-11-28
+## [Unreleased]
+
+### Security
+- Updated `golang.org/x/net` (0.26.0 → 0.63.0), `golang.org/x/text` (0.16.0 → 0.44.0) and `golang.org/x/sys` (→ 0.50.0), fixing the known vulnerabilities Trivy reported in them (10 HIGH, 11 MEDIUM, 1 unrated, in v0.5.0 and earlier).
+- New CI workflow: Trivy scans dependencies, secrets and misconfigurations on every push/PR and weekly; fixable HIGH/CRITICAL findings fail the build, and the full report goes to the repository's Security tab. Actions are pinned to commit SHAs.
+
+### Changed
+- Requires Go 1.26 to build (the fixed `golang.org/x/net` needs it). staticcheck in CI is now 2026.2.2.
+
+### Added
+- `CONTRIBUTING.md` and `.github/CODEOWNERS`; `.gitignore` now blocks kubeconfigs, `.env` files, keys and certificates.
+
+## [0.5.0] - 2026-11-29
 
 ### Added
 - OpenShift SCC rejections are explained setting by setting: `kubectl why deploy/<name>` lists each setting the usable SCCs rejected (runAsUser outside the namespace's range, privileged, host network/ports/paths, added capabilities, fsGroup, …) as its own evidence item, with a fix for each.

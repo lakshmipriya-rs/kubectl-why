@@ -115,7 +115,7 @@ func TestListTools_AllReadOnly(t *testing.T) {
 
 func TestDiagnose(t *testing.T) {
 	cs := connect(t, mcpserver.Options{},
-		pod("web-1", "shop", waiting("CreateContainerConfigError", `secret "db-creds" not found; token=abcd1234secret`)))
+		pod("web-1", "shop", waiting("CreateContainerConfigError", `secret "db-creds" not found; token=abcd1234secret`))) // gitleaks:allow (fake value: tests redaction)
 
 	var out mcpserver.DiagnoseOutput
 	res := call(t, cs, "diagnose", map[string]any{"target": "web-1"}, &out)

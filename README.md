@@ -383,7 +383,7 @@ See [`eval/README.md`](eval/README.md) for how to run the broken-manifest evalua
 
 ## Contributing
 
-PRs welcome. Please run `go test ./...` and `go vet ./...` before opening a PR.
+PRs welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
