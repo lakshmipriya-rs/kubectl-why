@@ -5,3 +5,31 @@
 /kubectl-why.exe
 dist/
 coverage.out
+
+# Never commit credentials or cluster access.
+# (kubectl-why needs no .env file: it reads your normal kubeconfig.)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+kubeconfig
+*kubeconfig*
+*.kubeconfig
+.kube/
+credentials*.json
+*-secret.yaml
+*.secret.yaml
+
+# Editors / OS / tooling
+.idea/
+.vscode/
+*.swp
+.DS_Store
+node_modules/

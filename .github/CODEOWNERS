@@ -1,0 +1,17 @@
+# Code owners are asked to review pull requests that touch these paths.
+# Reviews are only *required* if the branch protection rule for main has
+# "Require review from Code Owners" enabled (Settings → Branches).
+
+# Default: everything
+*                   @lakshmipriya-rs
+
+# Sensitive: CI, release and supply chain
+/.github/           @lakshmipriya-rs
+/.goreleaser.yaml   @lakshmipriya-rs
+/go.mod             @lakshmipriya-rs
+/go.sum             @lakshmipriya-rs
+/krew/              @lakshmipriya-rs
+
+# Security-relevant code: what leaves the machine, and what the MCP server exposes
+/pkg/redact/        @lakshmipriya-rs
+/pkg/mcpserver/     @lakshmipriya-rs
