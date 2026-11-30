@@ -11,9 +11,11 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/lakshmipriya-rs/kubectl-why/pkg/collect"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/diagnose"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/llm"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/redact"
@@ -148,10 +150,10 @@ func run(cmd *cobra.Command, args []string) error {
 	return r.Print(report.Result{Target: &tgt, Findings: findings, LLM: resp}, f.output)
 }
 
-// newClient builds a Kubernetes client from the kubeconfig (or the explicit
+// newClient builds Kubernetes clients from the kubeconfig (or the explicit
 // path) and returns the namespace to use: the given one, or else the current
 // context's namespace, like kubectl (and `oc project`) does.
-func newClient(kubeconfig, namespace string) (kubernetes.Interface, string, error) {
+func newClient(kubeconfig, namespace string) (collect.Clients, string, error) {
 	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if kubeconfig != "" {
 		loadingRules.ExplicitPath = kubeconfig
@@ -159,16 +161,20 @@ func newClient(kubeconfig, namespace string) (kubernetes.Interface, string, erro
 	cfg := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, &clientcmd.ConfigOverrides{})
 	restCfg, err := cfg.ClientConfig()
 	if err != nil {
-		return nil, "", fmt.Errorf("building kubeconfig: %w", err)
+		return collect.Clients{}, "", fmt.Errorf("building kubeconfig: %w", err)
 	}
-	client, err := kubernetes.NewForConfig(restCfg)
+	kube, err := kubernetes.NewForConfig(restCfg)
 	if err != nil {
-		return nil, "", fmt.Errorf("creating kubernetes client: %w", err)
+		return collect.Clients{}, "", fmt.Errorf("creating kubernetes client: %w", err)
+	}
+	dyn, err := dynamic.NewForConfig(restCfg)
+	if err != nil {
+		return collect.Clients{}, "", fmt.Errorf("creating dynamic client: %w", err)
 	}
 	if namespace == "" {
 		if namespace, _, err = cfg.Namespace(); err != nil || namespace == "" {
 			namespace = "default"
 		}
 	}
-	return client, namespace, nil
+	return collect.Clients{Kube: kube, Dynamic: dyn}, namespace, nil
 }

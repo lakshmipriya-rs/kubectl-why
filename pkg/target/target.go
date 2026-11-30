@@ -27,6 +27,7 @@ const (
 	KindReplicaSet  Kind = "ReplicaSet"
 	KindJob         Kind = "Job"
 	KindService     Kind = "Service"
+	KindRoute       Kind = "Route" // OpenShift; diagnosed by pkg/diagnose, not resolved here
 )
 
 // aliases maps the names kubectl accepts (singular, plural, short) to a Kind.
@@ -38,10 +39,11 @@ var aliases = map[string]Kind{
 	"replicaset": KindReplicaSet, "replicasets": KindReplicaSet, "rs": KindReplicaSet,
 	"job": KindJob, "jobs": KindJob,
 	"service": KindService, "services": KindService, "svc": KindService,
+	"route": KindRoute, "routes": KindRoute,
 }
 
 // Supported lists the accepted kinds for help and error messages.
-const Supported = "pod, deploy, sts, ds, rs, job, svc"
+const Supported = "pod, deploy, sts, ds, rs, job, svc, route"
 
 // Target describes what is being diagnosed.
 type Target struct {

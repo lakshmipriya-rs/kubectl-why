@@ -8,8 +8,6 @@ import (
 	"context"
 	"fmt"
 
-	"k8s.io/client-go/kubernetes"
-
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/collect"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/redact"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/rules"
@@ -30,13 +28,17 @@ type Result struct {
 
 // Run diagnoses arg ("web-1", "deploy/web", "svc/web", …) in namespace.
 // It only reads from the cluster.
-func Run(ctx context.Context, client kubernetes.Interface, namespace, arg string) (*Result, error) {
-	tgt, err := target.Resolve(ctx, client, namespace, arg)
+func Run(ctx context.Context, clients collect.Clients, namespace, arg string) (*Result, error) {
+	if kind, name, err := target.Parse(arg); err == nil && kind == target.KindRoute {
+		return runRoute(ctx, clients, namespace, name)
+	}
+
+	tgt, err := target.Resolve(ctx, clients.Kube, namespace, arg)
 	if err != nil {
 		return nil, err
 	}
 
-	collector := collect.New(client)
+	collector := collect.New(clients.Kube)
 	res := &Result{}
 
 	// A Service gets its own checks (selector, endpoints, ports) first.
@@ -62,6 +64,8 @@ func Run(ctx context.Context, client kubernetes.Interface, namespace, arg string
 		if err != nil {
 			return nil, fmt.Errorf("collecting pod facts: %w", err)
 		}
+		// OpenShift: the ImageStreams behind failing image pulls.
+		facts.ImageRefs = collect.CollectImageStreamRefs(ctx, clients, facts.Pod)
 		tgt.PodUnhealthy = target.IsUnhealthy(*facts.Pod)
 		res.Facts = facts
 		res.Findings = append(res.Findings, rules.RunAll(facts)...)
@@ -69,6 +73,35 @@ func Run(ctx context.Context, client kubernetes.Interface, namespace, arg string
 
 	rules.AssignEvidenceIDs(res.Findings) // one E1…En sequence across all findings
 	res.Target = tgt
+	return res, nil
+}
+
+// runRoute diagnoses an OpenShift Route: its own checks (admission, backend,
+// port), then the full Service diagnosis of its backend, including the
+// Service's unhealthiest pod.
+func runRoute(ctx context.Context, clients collect.Clients, namespace, name string) (*Result, error) {
+	rf, err := collect.CollectRoute(ctx, clients, name, namespace)
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{
+		Target:   target.Target{Kind: target.KindRoute, Name: name},
+		Findings: rules.RunRouteRules(rf),
+	}
+
+	if svc := rf.Services[rf.Route.Spec.To.Name]; svc != nil {
+		sub, err := Run(ctx, clients, namespace, "svc/"+svc.Name)
+		if err != nil {
+			return nil, err
+		}
+		res.Findings = append(res.Findings, sub.Findings...)
+		res.Facts = sub.Facts
+		res.Target.Pod = sub.Target.Pod
+		res.Target.PodsTotal = sub.Target.PodsTotal
+		res.Target.PodsUnhealthy = sub.Target.PodsUnhealthy
+		res.Target.PodUnhealthy = sub.Target.PodUnhealthy
+	}
+	rules.AssignEvidenceIDs(res.Findings)
 	return res, nil
 }
 

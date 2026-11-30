@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -29,6 +30,15 @@ type GroundTruth struct {
 	// PodSelector is an optional label selector (e.g. "app=web") used when a
 	// scenario creates several pods. Empty means any pod in the namespace.
 	PodSelector string `json:"pod_selector,omitempty"`
+	// RequiresAPI is an API group/version the scenario needs, e.g.
+	// "route.openshift.io/v1". The scenario is skipped on clusters without it.
+	RequiresAPI string `json:"requires_api,omitempty"`
+	// SkipIfAPI skips the scenario on clusters that serve this API, e.g. a
+	// plain-Kubernetes scenario that OpenShift's SCC would reject.
+	SkipIfAPI string `json:"skip_if_api,omitempty"`
+	// NeedsOwnNamespace skips the scenario in --namespace mode, e.g. because
+	// it creates a ResourceQuota or relies on there being no quota.
+	NeedsOwnNamespace bool `json:"needs_own_namespace,omitempty"`
 	// Target is what to pass to kubectl-why, e.g. "deploy/web". Empty means
 	// the failing pod found by WaitFor.
 	Target  string   `json:"target,omitempty"`
@@ -47,6 +57,16 @@ type WaitSpec struct {
 	// More reliable than a waiting reason for crash loops, whose reported
 	// state differs between Kubernetes versions.
 	MinRestarts int `json:"min_restarts,omitempty"`
+	// ObjectEvent waits for an event on an object of this kind instead of for
+	// a pod, for failures where no pod ever exists (e.g. pods rejected at
+	// creation: kind ReplicaSet, reason FailedCreate). Needs "target".
+	ObjectEvent *ObjectEventSpec `json:"object_event,omitempty"`
+}
+
+// ObjectEventSpec is an event to wait for, on any object of Kind.
+type ObjectEventSpec struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
 }
 
 // ScoreResult holds per-scenario scoring.
@@ -60,13 +80,17 @@ type ScoreResult struct {
 	Hallucinations  []string
 	Score           float64 // 0.0 – 1.0
 	Error           string
+	Skipped         string // why the scenario was skipped, if it was
 }
 
 // Passed reports whether the scenario ran cleanly, found the expected
 // category and reported nothing from the must-not-hallucinate list.
 func (r ScoreResult) Passed() bool {
-	return r.Error == "" && r.CategoryCorrect && len(r.Hallucinations) == 0
+	return r.Skipped != "" || (r.Error == "" && r.CategoryCorrect && len(r.Hallucinations) == 0)
 }
+
+// NamespacePlaceholder in a manifest is replaced by the scenario's namespace.
+const NamespacePlaceholder = "__NAMESPACE__"
 
 // Options controls how scenarios are run.
 type Options struct {
@@ -75,6 +99,12 @@ type Options struct {
 	UseLLM       bool          // when true, kubectl-why runs with --explain
 	Timeout      time.Duration // per-scenario wait for the failure state
 	Filter       string        // run only scenarios whose directory name contains this
+	// Namespace, if set, runs every scenario in this existing namespace
+	// (e.g. an OpenShift Developer Sandbox project) instead of creating one
+	// per scenario. Scenario objects are labeled and deleted afterwards.
+	Namespace string
+
+	apiVersions []string // served by the cluster, fetched once
 }
 
 // RunAll executes all scenarios under opts.ScenariosDir and returns scores.
@@ -82,6 +112,10 @@ func RunAll(ctx context.Context, opts Options) []ScoreResult {
 	entries, err := os.ReadDir(opts.ScenariosDir)
 	if err != nil {
 		return []ScoreResult{{Error: fmt.Sprintf("cannot read scenarios dir: %v", err)}}
+	}
+
+	if out, err := kubectl(ctx, "api-versions"); err == nil {
+		opts.apiVersions = strings.Fields(string(out))
 	}
 
 	var results []ScoreResult
@@ -109,23 +143,65 @@ func runScenario(ctx context.Context, dir string, opts Options) ScoreResult {
 		return res
 	}
 
-	// Each scenario gets its own namespace so pods from other scenarios (or
-	// anything else in "default") can never be picked by mistake.
-	ns := "why-eval-" + strings.ToLower(res.Scenario)
-	if err := ensureNamespace(ctx, ns); err != nil {
-		res.Error = fmt.Sprintf("create namespace: %v", err)
+	switch {
+	case gt.RequiresAPI != "" && !slices.Contains(opts.apiVersions, gt.RequiresAPI):
+		res.Skipped = "cluster doesn't serve " + gt.RequiresAPI
+		return res
+	case gt.SkipIfAPI != "" && slices.Contains(opts.apiVersions, gt.SkipIfAPI):
+		res.Skipped = "not meant for clusters serving " + gt.SkipIfAPI
+		return res
+	case gt.NeedsOwnNamespace && opts.Namespace != "":
+		res.Skipped = "needs its own namespace (not run with --namespace)"
 		return res
 	}
-	defer func() {
-		_, _ = kubectl(context.Background(), "delete", "namespace", ns, "--ignore-not-found", "--wait=false")
-	}()
 
-	if out, err := kubectl(ctx, "apply", "-n", ns, "-f", filepath.Join(dir, "manifest.yaml")); err != nil {
+	ns := opts.Namespace
+	if ns == "" {
+		// Each scenario gets its own namespace so pods from other scenarios (or
+		// anything else in "default") can never be picked by mistake.
+		ns = "why-eval-" + strings.ToLower(res.Scenario)
+		if err := ensureNamespace(ctx, ns); err != nil {
+			res.Error = fmt.Sprintf("create namespace: %v", err)
+			return res
+		}
+		defer func() {
+			_, _ = kubectl(context.Background(), "delete", "namespace", ns, "--ignore-not-found", "--wait=false")
+		}()
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "manifest.yaml"))
+	if err != nil {
+		res.Error = fmt.Sprintf("reading manifest: %v", err)
+		return res
+	}
+	manifest, err := prepareManifest(raw, ns, res.Scenario)
+	if err != nil {
+		res.Error = fmt.Sprintf("preparing manifest: %v", err)
+		return res
+	}
+	if opts.Namespace != "" {
+		// Shared namespace: remove this scenario's objects (and wait until
+		// their pods are gone) so the next scenario starts clean.
+		defer func() {
+			_, _ = runCmd(context.Background(), manifest, "kubectl", "delete", "-n", ns, "-f", "-",
+				"--ignore-not-found", "--cascade=foreground", "--wait", "--timeout=180s")
+		}()
+	}
+	if out, err := runCmd(ctx, manifest, "kubectl", "apply", "-n", ns, "-f", "-"); err != nil {
 		res.Error = fmt.Sprintf("kubectl apply failed: %v: %s", err, out)
 		return res
 	}
 
-	podName, err := waitForFailure(ctx, gt, ns, opts.Timeout)
+	var podName string
+	if ev := gt.WaitFor.ObjectEvent; ev != nil {
+		if gt.Target == "" {
+			res.Error = "wait_for.object_event needs a target (there is no pod to diagnose)"
+			return res
+		}
+		err = waitForObjectEvent(ctx, ns, *ev, opts.Timeout)
+	} else {
+		podName, err = waitForFailure(ctx, gt, ns, res.Scenario, opts.Timeout)
+	}
 	if err != nil {
 		res.Error = fmt.Sprintf("wait for failure: %v", err)
 		return res
@@ -205,7 +281,11 @@ func PrintTable(results []ScoreResult) {
 	fmt.Fprintln(w, "SCENARIO\tRESULT\tCATEGORY_OK\tFIX\tHALLUC\tSCORE\tNOTES")
 	for _, r := range results {
 		result := "PASS"
-		if !r.Passed() {
+		switch {
+		case r.Skipped != "":
+			fmt.Fprintf(w, "%s\tSKIP\t-\t-\t-\t-\t%s\n", r.Scenario, r.Skipped)
+			continue
+		case !r.Passed():
 			result = "FAIL"
 		}
 		cat := "✓"
@@ -326,16 +406,19 @@ func matchesPodState(ws WaitSpec, p pod) bool {
 
 // waitForFailure polls the scenario namespace until a pod reaches the expected
 // failure state and returns its name.
-func waitForFailure(ctx context.Context, gt GroundTruth, ns string, timeout time.Duration) (string, error) {
+func waitForFailure(ctx context.Context, gt GroundTruth, ns, scenario string, timeout time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	// Only this scenario's pods: the harness labels every pod it creates.
+	selector := ScenarioLabel + "=" + scenario
+	if gt.PodSelector != "" {
+		selector += "," + gt.PodSelector
+	}
+
 	lastSeen := "no pods yet"
 	for {
-		args := []string{"get", "pods", "-n", ns, "-o", "json"}
-		if gt.PodSelector != "" {
-			args = append(args, "-l", gt.PodSelector)
-		}
+		args := []string{"get", "pods", "-n", ns, "-o", "json", "-l", selector}
 		if out, err := kubectl(ctx, args...); err == nil {
 			var pods podList
 			if err := json.Unmarshal(out, &pods); err == nil {
@@ -355,6 +438,25 @@ func waitForFailure(ctx context.Context, gt GroundTruth, ns string, timeout time
 		select {
 		case <-ctx.Done():
 			return "", fmt.Errorf("timed out after %v (last seen: %s)", timeout, lastSeen)
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// waitForObjectEvent polls until an event with the given reason exists on
+// an object of the given kind.
+func waitForObjectEvent(ctx context.Context, ns string, ev ObjectEventSpec, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		out, err := kubectl(ctx, "get", "events", "-n", ns,
+			"--field-selector", "involvedObject.kind="+ev.Kind+",reason="+ev.Reason, "-o", "name")
+		if err == nil && strings.TrimSpace(string(out)) != "" {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("timed out after %v waiting for a %s event on a %s", timeout, ev.Reason, ev.Kind)
 		case <-time.After(3 * time.Second):
 		}
 	}

@@ -1,0 +1,15 @@
+{
+  "scenario": "15-imagestream-lookup",
+  "description": "Pod uses short image name myapp:latest; ImageStream myapp exists but local lookup is off",
+  "expected_category": "ImageStreamProblem",
+  "fix_keywords": ["local lookup is off", "oc set image-lookup myapp", "docker.io/library/myapp"],
+  "must_not_hallucinate": [
+    "CrashLoopBackOff",
+    "no such tag",
+    "image-puller"
+  ],
+  "requires_api": "image.openshift.io/v1",
+  "wait_for": {
+    "container_waiting_reason": "ImagePullBackOff"
+  }
+}

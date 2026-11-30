@@ -17,8 +17,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
 
+	"github.com/lakshmipriya-rs/kubectl-why/pkg/collect"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/diagnose"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/redact"
 	"github.com/lakshmipriya-rs/kubectl-why/pkg/report"
@@ -38,8 +38,8 @@ Every finding lists evidence items with IDs (E1, E2, ...); cite those IDs when y
 
 // Options configures the server.
 type Options struct {
-	// Client is used for all (read-only) Kubernetes API calls.
-	Client kubernetes.Interface
+	// Clients are used for all (read-only) API calls.
+	Clients collect.Clients
 	// DefaultNamespace is used when a tool call doesn't name a namespace.
 	DefaultNamespace string
 	// AllowedNamespaces, if not empty, is the only set of namespaces tools may read.
@@ -64,8 +64,8 @@ func New(opts Options) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "diagnose",
 		Description: "Diagnose why a Kubernetes pod, workload or Service is failing. " +
-			"target is a pod name, or <kind>/<name> with kind pod, deploy, sts, ds, rs, job or svc. " +
-			"For a workload or Service, its unhealthiest pod is diagnosed too. " +
+			"target is a pod name, or <kind>/<name> with kind pod, deploy, sts, ds, rs, job, svc or (OpenShift) route. " +
+			"For a workload, Service or Route, its unhealthiest pod is diagnosed too (a Route also gets its Service checked). " +
 			"Returns rule findings with evidence items (IDs E1, E2, ...) pointing at the exact fields and events they come from.",
 		Annotations: readOnly("Diagnose a pod, workload or Service"),
 	}, s.diagnose)
@@ -109,7 +109,7 @@ func (s *server) namespace(requested string) (string, error) {
 
 // DiagnoseInput is the input of the diagnose tool.
 type DiagnoseInput struct {
-	Target    string `json:"target" jsonschema:"pod name, or kind/name such as deploy/web, sts/db, job/migrate or svc/web"`
+	Target    string `json:"target" jsonschema:"pod name, or kind/name such as deploy/web, sts/db, job/migrate, svc/web or route/web"`
 	Namespace string `json:"namespace,omitempty" jsonschema:"namespace (default: the server's default namespace)"`
 }
 
@@ -130,7 +130,7 @@ func (s *server) diagnose(ctx context.Context, _ *mcp.CallToolRequest, in Diagno
 	if in.Target == "" {
 		return nil, DiagnoseOutput{}, fmt.Errorf("target is required (a pod name, or kind/name such as deploy/web)")
 	}
-	res, err := diagnose.Run(ctx, s.opts.Client, ns, in.Target)
+	res, err := diagnose.Run(ctx, s.opts.Clients, ns, in.Target)
 	if err != nil {
 		return nil, DiagnoseOutput{}, err
 	}
@@ -183,7 +183,7 @@ func (s *server) listUnhealthy(ctx context.Context, _ *mcp.CallToolRequest, in N
 	if err != nil {
 		return nil, ListUnhealthyOutput{}, err
 	}
-	pods, err := s.opts.Client.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
+	pods, err := s.opts.Clients.Kube.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, ListUnhealthyOutput{}, fmt.Errorf("listing pods in %s: %w", ns, err)
 	}
@@ -283,7 +283,7 @@ func (s *server) getEvents(ctx context.Context, _ *mcp.CallToolRequest, in Event
 	if in.WarningsOnly {
 		selectors = append(selectors, "type="+corev1.EventTypeWarning)
 	}
-	list, err := s.opts.Client.CoreV1().Events(ns).List(ctx, metav1.ListOptions{FieldSelector: strings.Join(selectors, ",")})
+	list, err := s.opts.Clients.Kube.CoreV1().Events(ns).List(ctx, metav1.ListOptions{FieldSelector: strings.Join(selectors, ",")})
 	if err != nil {
 		return nil, EventsOutput{}, fmt.Errorf("listing events in %s: %w", ns, err)
 	}

@@ -1,0 +1,17 @@
+{
+  "scenario": "14-imagestream-tag",
+  "description": "Deployment uses tag v2 of an ImageStream that only has v1",
+  "expected_category": "ImageStreamProblem",
+  "fix_keywords": ["no such tag", "existing tags: v1", "uses tag"],
+  "must_not_hallucinate": [
+    "CrashLoopBackOff",
+    "MissingConfigMap",
+    "local lookup is off",
+    "image-puller"
+  ],
+  "requires_api": "image.openshift.io/v1",
+  "target": "deploy/myapp",
+  "wait_for": {
+    "container_waiting_reason": "ImagePullBackOff"
+  }
+}

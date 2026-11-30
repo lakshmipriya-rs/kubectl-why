@@ -17,6 +17,7 @@ type RuleFunc func(facts *collect.PodFacts) *Finding
 // registry holds all registered rules in priority order.
 var registry = []RuleFunc{
 	CheckImagePullBackOff,
+	CheckImageStream,
 	CheckCrashLoopBackOff,
 	CheckOOMKilled,
 	CheckSIGKILL,

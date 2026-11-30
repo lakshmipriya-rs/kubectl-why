@@ -71,7 +71,7 @@ func runMCP(cmd *cobra.Command, _ []string) error {
 	fmt.Fprintln(os.Stderr)
 
 	srv := mcpserver.New(mcpserver.Options{
-		Client:            client,
+		Clients:           client,
 		DefaultNamespace:  namespace,
 		AllowedNamespaces: allowedNamespaces,
 		Version:           rootCmd.Version,

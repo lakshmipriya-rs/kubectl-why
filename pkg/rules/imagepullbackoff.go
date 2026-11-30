@@ -48,18 +48,65 @@ func CheckImagePullBackOff(facts *collect.PodFacts) *Finding {
 		return nil
 	}
 
-	// Corroborate with pull-related events only.
+	// Corroborate with pull-related events only. Their messages, together
+	// with the waiting messages, say why the pull failed.
+	var messages []string
+	for _, e := range evidence {
+		if strings.HasSuffix(e.Field, ".state.waiting.message") {
+			messages = append(messages, e.Value)
+		}
+	}
 	for _, evt := range facts.Events {
 		if isImagePullEvent(evt) {
 			evidence = append(evidence, eventEvidence(evt))
+			messages = append(messages, evt.Message)
 		}
 	}
 
 	return &Finding{
 		Category: CategoryImagePullBackOff,
-		Detail:   "One or more containers cannot pull their image. Check that the image tag exists and that imagePullSecrets are configured correctly.",
+		Detail:   "One or more containers cannot pull their image. " + pullFailureReason(messages),
 		Evidence: evidence,
 		Severity: "critical",
+	}
+}
+
+// pullFailureReason explains why an image pull failed, from the kubelet's
+// messages. The most specific causes are checked first: a TLS error message
+// also says "failed to resolve reference", for example.
+func pullFailureReason(messages []string) string {
+	all := strings.ToLower(strings.Join(messages, "\n"))
+	has := func(subs ...string) bool {
+		for _, s := range subs {
+			if strings.Contains(all, s) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("x509", "certificate signed by unknown authority", "tls: failed to verify certificate"):
+		return "The node doesn't trust the registry's TLS certificate (a self-signed or private CA, or a TLS-intercepting proxy " +
+			"on the node's network). Add the CA to the node's container runtime trust store, or pull through a registry the nodes trust."
+	case has("toomanyrequests", "rate limit"):
+		return "The registry is rate-limiting pulls (Docker Hub limits anonymous pulls). Authenticate with an imagePullSecret, " +
+			"use a mirror, or retry later."
+	case has("no such host", "i/o timeout", "connection refused", "network is unreachable", "dial tcp"):
+		return "The node can't reach the registry (DNS or network). Check the registry host name, and the nodes' DNS, proxy and firewall settings."
+	case has("repository does not exist or may require authorization"):
+		return "The repository doesn't exist, or it is private and needs credentials. Check the image name; for a private " +
+			"repository, add an imagePullSecret."
+	case has("unauthorized", "authentication required", "access denied", "denied:", "403 forbidden"):
+		return "The registry refused the pull: it needs credentials, or these credentials lack access. Add or fix the " +
+			"imagePullSecret (on the pod or its service account)."
+	case has("manifest unknown", "not found", "no matching manifest"):
+		if has("no matching manifest") {
+			return "The image exists but not for this node's CPU architecture (e.g. an amd64-only image on an arm64 node). " +
+				"Use a multi-architecture image or a matching tag."
+		}
+		return "The image or tag doesn't exist in the registry. Check the name and tag (typos, or a tag that was never pushed)."
+	default:
+		return "Check that the image name and tag exist and that imagePullSecrets are configured correctly."
 	}
 }
 

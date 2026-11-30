@@ -2,7 +2,7 @@
   "scenario": "10-service-selector",
   "description": "Healthy pods labeled tier=front; Service selects tier=frontend, so it has no endpoints",
   "expected_category": "SelectorMismatch",
-  "fix_keywords": ["tier=frontend", "tier=front", "Closest match", "0 of 1 pods"],
+  "fix_keywords": ["tier=frontend", "tier=front", "Closest match", "pods in namespace"],
   "must_not_hallucinate": [
     "NoReadyEndpoints",
     "ServicePortMismatch",

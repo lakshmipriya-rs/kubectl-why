@@ -53,7 +53,7 @@ func (r *Reporter) printTarget(t *target.Target) {
 	}
 	if t.Pod == "" {
 		what := "no pods"
-		if t.Kind == target.KindService {
+		if t.Kind == target.KindService || t.Kind == target.KindRoute {
 			what = "no pods selected"
 		}
 		fmt.Fprintf(r.w, "Diagnosing %s/%s (%s)\n", t.Kind, t.Name, what)
@@ -68,6 +68,8 @@ func healthyMessage(t *target.Target) (string, bool) {
 	switch {
 	case t == nil:
 		return "", false
+	case t.Kind == target.KindRoute && t.Pod == "":
+		return fmt.Sprintf("Route %q is admitted and its Service exists, but there are no pods behind it to check.", t.Name), true
 	case t.Kind == target.KindService && t.Pod == "":
 		// No findings and no pods: the Service has no selector.
 		return fmt.Sprintf("Service %q has no selector: its endpoints are managed manually, so there are no pods to check.", t.Name), true
@@ -79,6 +81,8 @@ func healthyMessage(t *target.Target) (string, bool) {
 		return "", false
 	case t.Kind == target.KindService:
 		return fmt.Sprintf("✅ Service %q selects %d pod(s) and has ready endpoints. No problems detected.", t.Name, t.PodsTotal), true
+	case t.Kind == target.KindRoute:
+		return fmt.Sprintf("✅ Route %q is admitted, and its Service has %d pod(s) with ready endpoints. No problems detected.", t.Name, t.PodsTotal), true
 	default:
 		return "✅ The pod looks healthy: running, ready, no restarts. No problems detected.", true
 	}

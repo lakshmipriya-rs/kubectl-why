@@ -3,6 +3,7 @@
 package rules_test
 
 import (
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -147,5 +148,38 @@ func TestImagePullBackOff_OnlyPullEventsAsEvidence(t *testing.T) {
 	}
 	if evidenceContains(f.Evidence, "restarting failed container") {
 		t.Errorf("crash-loop event leaked into evidence: %v", f.Evidence)
+	}
+}
+
+// The detail says why the pull failed, from the kubelet's messages.
+func TestImagePullBackOff_Reasons(t *testing.T) {
+	tests := []struct {
+		name, event, want string
+	}{
+		{"tag not found", `Failed to pull image "nginx:doesnotexist999": rpc error: code = NotFound desc = failed to pull and unpack image "docker.io/library/nginx:doesnotexist999": failed to resolve reference "docker.io/library/nginx:doesnotexist999": docker.io/library/nginx:doesnotexist999: not found`,
+			"image or tag doesn't exist"},
+		{"TLS proxy", `Failed to pull image "busybox:1.36": failed to resolve reference "docker.io/library/busybox:1.36": failed to do request: Head "https://registry-1.docker.io/v2/library/busybox/manifests/1.36": tls: failed to verify certificate: x509: certificate signed by unknown authority`,
+			"doesn't trust the registry's TLS certificate"},
+		{"private or missing repo", `Failed to pull image "acme/secret-app:1": pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed`,
+			"doesn't exist, or it is private"},
+		{"unauthorized", `Failed to pull image "quay.io/acme/app:1": unexpected status code 401 Unauthorized`,
+			"needs credentials"},
+		{"DNS", `Failed to pull image "registry.internal/app:1": dial tcp: lookup registry.internal on 10.96.0.10:53: no such host`,
+			"can't reach the registry"},
+		{"rate limit", `Failed to pull image "redis:7": toomanyrequests: You have reached your unauthenticated pull rate limit`,
+			"rate-limiting"},
+		{"architecture", `Failed to pull image "acme/tool:1": no matching manifest for linux/arm64/v8 in the manifest list entries`,
+			"CPU architecture"},
+		{"unknown", `Failed to pull image "x": something unusual`, "Check that the image name and tag exist"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			facts := fakePodWithWaiting("ErrImagePull")
+			facts.Events = []corev1.Event{{Reason: "Failed", Message: tc.event}}
+			f := rules.CheckImagePullBackOff(facts)
+			if f == nil || !strings.Contains(f.Detail, tc.want) {
+				t.Fatalf("detail should contain %q, got %+v", tc.want, f)
+			}
+		})
 	}
 }

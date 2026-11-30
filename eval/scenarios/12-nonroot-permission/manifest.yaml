@@ -1,0 +1,39 @@
+---
+# Scenario 12: Image built to run as root, started as an arbitrary non-root user
+# This is what OpenShift's default SCC (restricted-v2) does to every pod: it
+# runs containers as a random UID from the namespace's range, with group 0.
+# The official nginx image expects root and crashes with
+#   mkdir() "/var/cache/nginx/client_temp" failed (13: Permission denied)
+# kubectl-why should report CrashLoopBackOff and explain the permission error.
+# (On OpenShift the pod also carries the openshift.io/scc annotation, and the
+# explanation names the SCC; kind can't set that, so the plain-Kubernetes
+# wording is checked here.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-nonroot
+  labels:
+    app: web-nonroot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web-nonroot
+  template:
+    metadata:
+      labels:
+        app: web-nonroot
+    spec:
+      securityContext:
+        runAsUser: 1000650000   # like an OpenShift namespace's UID range
+        runAsGroup: 0
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          imagePullPolicy: IfNotPresent  # allows images pre-loaded with `kind load`
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              memory: "128Mi"

@@ -1,0 +1,17 @@
+{
+  "scenario": "13-route-backend",
+  "description": "OpenShift Route points to a Service name that doesn't exist",
+  "expected_category": "RouteBackendMissing",
+  "fix_keywords": ["web-svc", "doesn't exist", "spec.to.name"],
+  "must_not_hallucinate": [
+    "RouteNotAdmitted",
+    "RoutePortMismatch",
+    "SelectorMismatch",
+    "CrashLoopBackOff"
+  ],
+  "requires_api": "route.openshift.io/v1",
+  "target": "route/web",
+  "wait_for": {
+    "pod_phase": "Running"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "scenario": "17-openshift-scc-root",
+  "description": "OpenShift: Deployment asks for runAsUser 0 and privileged; the SCC rejects its pods (FailedCreate)",
+  "expected_category": "ReplicaFailure",
+  "fix_keywords": ["Security Context Constraints", "scc rejected", "runAsUser", "remove privileged: true"],
+  "must_not_hallucinate": [
+    "CrashLoopBackOff",
+    "ImagePullBackOff",
+    "ResourceQuota"
+  ],
+  "requires_api": "security.openshift.io/v1",
+  "target": "deploy/root-app",
+  "wait_for": {
+    "object_event": {"kind": "ReplicaSet", "reason": "FailedCreate"}
+  }
+}
