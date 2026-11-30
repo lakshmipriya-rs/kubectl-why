@@ -3,7 +3,7 @@
 All notable changes to kubectl-why are documented here.
 Versions follow [Semantic Versioning](https://semver.org/); while the version is 0.x, minor releases may contain breaking changes.
 
-## [Unreleased]
+## [0.5.0] - 2025-11-28
 
 ### Added
 - OpenShift SCC rejections are explained setting by setting: `kubectl why deploy/<name>` lists each setting the usable SCCs rejected (runAsUser outside the namespace's range, privileged, host network/ports/paths, added capabilities, fsGroup, …) as its own evidence item, with a fix for each.
@@ -72,5 +72,6 @@ First tagged release. kubectl-why diagnoses failing pods, workloads and Services
 ### Security
 - Least-privilege RBAC: no access to Secrets or ConfigMaps is needed. See the README for the minimal Role.
 
+[0.5.0]: https://github.com/lakshmipriya-rs/kubectl-why/releases/tag/v0.5.0
 [0.4.0]: https://github.com/lakshmipriya-rs/kubectl-why/releases/tag/v0.4.0
 [0.3.0]: https://github.com/lakshmipriya-rs/kubectl-why/releases/tag/v0.3.0
